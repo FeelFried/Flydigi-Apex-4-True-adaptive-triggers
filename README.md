@@ -1,6 +1,6 @@
 Apex 4 Studio
 
-Configuring the Flydigi Apex 4 without Space Station, including adaptive triggers based on in-game vibration or DualSense emulation.
+Configuring the Flydigi Apex 4 in Dinput mode, including adaptive triggers based on in-game vibration or DualSense emulation.
 
 Requirements:
 
