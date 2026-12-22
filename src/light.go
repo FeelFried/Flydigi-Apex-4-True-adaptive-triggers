@@ -141,6 +141,8 @@ type painter struct {
 	last, until      time.Duration // когда писали и до какого времени отдыхаем после неудачи
 	loops            bool          // мигание настроено: повторы отдаём геймпаду анимацией
 	wired            bool          // геймпад на кабеле: запись дешёвая, цвет можно менять часто
+	ram              bool          // пишем без флеша, цвет можно повторять
+	echo             int           // сколько раз ещё повторить ровный цвет
 	seen             []shade       // последние цвета игры
 	checked          time.Duration
 	found            loopLook
@@ -187,6 +189,17 @@ const (
 	wiredCalm  = 150 * time.Millisecond
 )
 
+// Геймпад подтверждает запись, как только данные у него в памяти, а лампам отдаёт их отдельно, и иногда
+// новый цвет до них не доходит: игра уже просит ровный синий, а лампы крутят прошлую мигалку. Узнать об этом
+// нельзя, поэтому ровный цвет повторяем с другим заголовком. Флеш при этом не изнашивается.
+const (
+	echoes    = 2
+	echoAfter = 2500 * time.Millisecond
+)
+
+// still — сколько цвет должен стоять, чтобы мигалка считалась законченной.
+func (p *painter) still() time.Duration { return min(p.found.turn+300*time.Millisecond, maxTurn/2) }
+
 // calmFor — сколько цвет должен постоять, прежде чем его писать.
 func (p *painter) calmFor() time.Duration {
 	if p.wired {
@@ -204,7 +217,7 @@ func (p *painter) due(now time.Duration, bright int, quiet bool) ([3]byte, bool)
 		p.rhythm = ok && p.heard && l.like(p.found) // верим, когда услышали дважды подряд
 		p.found, p.heard = l, ok
 	}
-	if p.loops && p.rhythm && now-p.since < maxTurn/2 {
+	if p.loops && p.rhythm && now-p.since < p.still() {
 		if p.lit && p.loop != nil && p.bright == bright && p.loop.like(p.found) || p.resting(now) {
 			return p.want, false
 		}
@@ -215,13 +228,18 @@ func (p *painter) due(now time.Duration, bright int, quiet bool) ([3]byte, bool)
 		p.loop, p.lit, p.bright, p.last = &l, true, bright, now
 		return p.want, true
 	}
+	if p.ram && p.echo > 0 && quiet && p.have && p.lit && p.loop == nil && near(p.want, p.sent) && p.bright == bright && !p.resting(now) && now-p.last >= echoAfter {
+		p.echo--
+		p.last = now
+		return p.want, true
+	}
 	if !p.have || p.lit && p.loop == nil && near(p.want, p.sent) && p.bright == bright || p.resting(now) || now-p.since < p.calmFor() {
 		return p.want, false
 	}
 	if !quiet {
 		return p.want, false
 	}
-	p.sent, p.lit, p.bright, p.loop = p.want, true, bright, nil
+	p.sent, p.lit, p.bright, p.loop, p.echo = p.want, true, bright, nil, echoes
 	p.last = now
 	return p.want, true
 }
