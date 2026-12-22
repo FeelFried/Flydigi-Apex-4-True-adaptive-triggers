@@ -1054,7 +1054,7 @@ func (b *bridge) glow() {
 		// радиосвязь, и управление пропадает на секунды. С 6.8.3.7 цвет меняется без флеша.
 		// Если геймпад перешёл на приёмник с цветом игры, drop ниже один раз вернёт профиль.
 		want := c.Light > 0 && (b.st.Info.Wired || b.st.Info.RAM) && b.vg != nil && b.vg.kind() > 0 && b.paint.have
-		b.paint.wired, b.paint.every = true, wiredEvery
+		b.paint.wired, b.paint.every, b.paint.ram = true, wiredEvery, b.st.Info.RAM
 		if !b.st.Info.Wired {
 			b.paint.every = radioEvery
 		}
@@ -1083,6 +1083,9 @@ func (b *bridge) glow() {
 			b.paint.loops = c.Loop1 > 0
 			col, due = b.paint.due(now, c.LightMax, true)
 			loop = b.paint.loop
+		}
+		if due && loop == nil {
+			logf("подсветка: ровный цвет %x, стоит %d мс, повторов осталось %d", col, (now-b.paint.since)/time.Millisecond, b.paint.echo)
 		}
 		slot, was, first := b.slot, b.ledWas, due && b.way == 0
 		if due {

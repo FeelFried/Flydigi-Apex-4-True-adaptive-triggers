@@ -218,3 +218,37 @@ func TestRAM(t *testing.T) {
 		}
 	}
 }
+
+// После мигалки игра один раз просит ровный цвет: он должен уйти быстро и повториться дважды.
+func TestStillAfterFlash(t *testing.T) {
+	blue := [3]byte{0, 0, 220}
+	for _, period := range []int{400, 740, 2000, 2920} {
+		for _, stop := range []int{12000, 12130, 12777} {
+			p := &painter{loops: true, wired: true, every: radioEvery, ram: true}
+			looped, at := false, []int{}
+			for ms := 0; ms < 40000; ms += 10 {
+				now := time.Duration(ms+5000) * time.Millisecond
+				c := blue
+				if ms < stop && ms%period < period/2 {
+					c = [3]byte{220, 0, 0}
+				}
+				if ms == 0 || c != p.want {
+					p.ask(c, now)
+				}
+				if ms%50 == 0 {
+					if col, due := p.due(now, 80, true); due {
+						p.done(true, now)
+						if ms < stop {
+							looped = p.loop != nil
+						} else if col == blue && p.loop == nil {
+							at = append(at, ms-stop)
+						}
+					}
+				}
+			}
+			if !looped || len(at) != 1+echoes || at[0] > 2700 || at[1]-at[0] < 2500 {
+				t.Error(period, stop, looped, at)
+			}
+		}
+	}
+}
