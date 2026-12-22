@@ -8,7 +8,7 @@ MOCK="""
 window.LOG=[];window.SETS=[];window.FILES={profiles:{},backups:{}};
 const E=m=>({mode:m,p:[0,0,0,0,0]}),mk=()=>({quiet:E(0),answer:0,keep:true,strong:E(0),strongAt:0,strongMs:250});
 const def=()=>({on:true,kind:0,dsForce:100,dsShake:100,dsTouch:0,sense:0,glow:0,glowMs:0,lightMax:50,lightGap:15,lightIdle:false,lang:'ru',loop1:0,loop3:0,noMouse:false,dsSound:true,hapMin:10,hapMax:50,hapGain:100,hapGate:2,hapKick:25,hapSplit:false,coefL:100,coefR:100,srcL:0,srcR:0,threshold:10,min:10,max:200,freq:200,freqAuto:true,freqLow:90,freqHigh:220,start:0,stroke:0,ramp:40,grip:100,gripMin:60,rate:0,paddles:[0,0,0,0],tray:false,hide:true,mode:true,mix:[mk(),mk()],soft:{on:false,keys:Array.from({length:20},()=>({kind:0,code:0,mods:0})),left:0,right:0,sens:50,motion:0,hold:0,gyro:30,flipX:false,flipY:false}});
-window.ST={slot:-1,color:'',pad:'',padErr:'Геймпад не найден.',virt:false,virtErr:'',hidden:false,hideErr:'',l:0,r:0,tl:0,tr:0,tone:0,cmds:0,fails:0,hz:0,info:{id:84,fw:'6.8.1.5',battery:80,wired:true},conn:0,xbox:true,moving:'',raw:null,keys:0};
+window.ST={slot:-1,color:'',pad:'',padErr:'Геймпад не найден.',virt:false,virtErr:'',hidden:false,hideErr:'',l:0,r:0,tl:0,tr:0,tone:0,cmds:0,fails:0,hz:0,info:{id:84,fw:'6.8.1.5',battery:80,wired:false},conn:0,xbox:true,moving:'',raw:null,keys:0};
 window.PAD=null;window.CUR=0;const hx=b=>Codec.hex(b);
 window.nState=async()=>structuredClone(ST);window.nConfig=async()=>def();window.nDefaults=async()=>def();window.nSet=async c=>{SETS.push(structuredClone(c))};window.nTry=async(...a)=>{LOG.push(['try',...a])};
 window.nTryDS=async f=>{LOG.push(['tryds',f])};window.nFeel=async k=>{LOG.push(['feel',k])};window.nDS=async()=>{LOG.push(['nds']);ST={...ST,ds:true,virt:true,virtErr:''}};window.nMode=async m=>{LOG.push(['mode',m]);if(m==='d')setTimeout(()=>{plug()},200)};window.nAutostart=async o=>o==='on';
@@ -71,18 +71,17 @@ async def main():
         await ev("ST={...ST,ds:false,virt:false,virtErr:'Не найден драйвер виртуального DualSense'}");await g.click('text="Установить драйвер"');await g.wait_for_selector('text=виртуальный DualSense подключён');await g.wait_for_selector('text=Виртуальный DualSense подключён');await g.wait_for_timeout(300);assert await g.locator('text="Установить драйвер"').count()==0
         await g.click('text="Щелчки"');assert (await ev('LOG.at(-1)'))==['feel',1]
         await g.click('text="По высоте звука"');await g.wait_for_timeout(300);assert (await ev('SETS.at(-1)'))['hapSplit'] is True
-        await g.click('text="Игра управляет подсветкой геймпада"');await g.click('dialog >> text="Нет"');await g.wait_for_selector('text=горят синим');await g.click('dialog >> text="Да"');await g.wait_for_selector('text=Подсветкой управляет игра');await g.wait_for_timeout(400);assert (await ev('SETS.at(-1)'))['glow']==3 and (await ev("LOG.filter(x=>x[0]=='light').map(x=>x[1].slot)"))==[1,3,0]
+        await g.click('text="Игра управляет подсветкой геймпада"');await g.wait_for_selector('text=горят красным');await g.click('dialog >> text="Нет"');await g.wait_for_selector('text=горят синим');await g.click('dialog >> text="Да"');await g.wait_for_selector('text=Подсветкой управляет игра');await g.wait_for_timeout(400);assert (await ev('SETS.at(-1)'))['glow']==3 and (await ev("LOG.filter(x=>x[0]=='light').map(x=>x[1].slot)"))==[1,3,0]
         await g.click('text="Настроить мигание"');await g.wait_for_selector('text=Быстрое мигание')
         for wait in (60,250):
             for _ in range(6): await g.click('text="Красный!"');await g.wait_for_timeout(wait)
             if wait==60: await g.wait_for_selector('text=Медленное мигание')
         await g.wait_for_selector('text=Мигание настроено');await g.wait_for_timeout(300);c=await ev('SETS.at(-1)');assert c['loop3']>c['loop1']*1.3>50,c;assert (await ev("LOG.filter(x=>x[0]=='blink').map(x=>x[1].slot)"))==[1,3,0]
-        G='input[aria-label="Пауза между сменами цвета"]';await g.fill(G,'-3');await g.press(G,'Tab');await g.wait_for_timeout(300);assert (await ev('SETS.at(-1)'))['lightGap']==0 and await g.input_value(G)=='0'
-        await g.fill(G,'20');await g.press(G,'Tab');await g.wait_for_timeout(300);assert (await ev('SETS.at(-1)'))['lightGap']==20
         await g.click('.lang button:has-text("EN")');await g.wait_for_selector('text=Adaptive triggers');await g.wait_for_timeout(300);assert (await ev('SETS.at(-1)'))['lang']=='en'
         left=await ev("[...document.querySelectorAll('main,aside')].map(e=>e.innerText).join('\\n')");import re as _re;ru=sorted(set(_re.findall('[А-Яа-яЁё][А-Яа-яЁё ,.:«»—-]*',left)))
         print('непереведено:',ru[:40]);await shot('en')
-        assert 'Warning: changing the colour' in left,left[:300]
+        assert 'On this firmware the game controls the lighting only by cable' in left,left[:300]
+        await ev("ST={...ST,info:{...ST.info,ram:true}}");await g.wait_for_timeout(400);await nav('Vibration');await nav('Adaptive triggers');await g.wait_for_timeout(500);t=await g.inner_text('main');assert 'at most once every two seconds' in t,t[-1500:]
         await g.click('.lang button:has-text("RU")');await g.wait_for_selector('text=Адаптивные триггеры');await g.wait_for_timeout(300);assert (await ev('SETS.at(-1)'))['lang']=='ru'
         T='select[aria-label="Нажатие тачпада"]';await ev('NOKEY=1');await g.select_option(T,'6');await g.wait_for_selector('text=Геймпад не сообщил о нажатии');assert await g.input_value(T)=='0'
         await ev('NOKEY=0');await g.select_option(T,'6');await g.wait_for_selector('text=Кружок теперь нажимает тачпад');await g.wait_for_timeout(300);assert (await ev('SETS.at(-1)'))['dsTouch']==0x801 and await g.input_value(T)=='6'

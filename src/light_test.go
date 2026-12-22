@@ -161,3 +161,60 @@ func TestQuiet(t *testing.T) {
 		}
 	}
 }
+
+func TestDirect(t *testing.T) {
+	if f := directFrame(4, [3]byte{255, 128, 0}, 50); string(f) != string([]byte{0xe0, 127, 64, 0}) {
+		t.Fatalf("%x", f)
+	}
+	if f := directFrame(5, [3]byte{255, 0, 255}, 100); string(f) != string([]byte{0xe0, 100, 0, 100}) {
+		t.Fatalf("%x", f)
+	}
+	for v, want := range map[int]int{1: 1, 2: 0, 3: 3, 4: 0, 5: 0, 6: 0} {
+		c := defaults
+		c.Light = v
+		if c.fix(); c.Light != want {
+			t.Fatal(v, c.Light)
+		}
+	}
+}
+
+// По кабелю каждый новый цвет игры уходит в геймпад вскоре после смены, без долгих пауз.
+func TestWired(t *testing.T) {
+	p, at := painter{wired: true, every: wiredEvery}, []int{}
+	for ms := 0; ms < 20000; ms += 50 {
+		now := time.Duration(ms+1000) * time.Millisecond
+		p.ask([3]byte{255 * byte(ms/1000%2), 0, 200}, now)
+		if _, ok := p.due(now, 50, true); ok {
+			at = append(at, ms)
+			p.done(true, now)
+		}
+	}
+	if len(at) != 20 {
+		t.Fatal(at)
+	}
+	for _, ms := range at {
+		if d := ms % 1000; d < 150 || d > 400 {
+			t.Fatal(at)
+		}
+	}
+}
+
+func TestRAM(t *testing.T) {
+	f, l := newFake(0)
+	was, flash := append([]byte{}, f.led[2]...), append([]byte{}, f.flash[2]...)
+	one := steady(was, [3]byte{255, 0, 51}, 40, 1)
+	if !l.put(ramFrames(2, one), time.Second) || !bytes.Equal(f.led[2][:23], one[:23]) || !bytes.Equal(f.led[2][110:113], one[110:113]) || !ours(f.led[2]) {
+		t.Fatal("цвет не дошёл")
+	}
+	if !l.put(ramFrames(2, was), time.Second) || !bytes.Equal(f.led[2][:141], was[:141]) {
+		t.Fatal("подсветка профиля не вернулась")
+	}
+	if !bytes.Equal(f.flash[2], flash) || f.saved != 0 {
+		t.Fatal("запись во флеш")
+	}
+	for s, want := range map[string]bool{"04fff05403fc639154376804020002ec": true, "04fff05403fc639154356804020002ec": false} {
+		if p, ok := parseInfo(unhex(s)); !ok || p.RAM != want || p.Wired {
+			t.Fatal(p, ok)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/hex"
 	"strings"
 	"testing"
@@ -60,5 +61,25 @@ func TestSaveSlot(t *testing.T) {
 	}
 	if p, _ := f.list("profiles"); len(p) != 1 || strings.ContainsAny(p[0], `/:`) {
 		t.Fatal(p)
+	}
+}
+
+// Подсветка и настройки лежат в одном секторе: любая запись должна оставить во флеше обе половины целыми.
+func TestFlashKeeps(t *testing.T) {
+	keepWait = 0
+	pad, l := newFake(0)
+	led := append([]byte{}, pad.led[2]...)
+	if err := l.writeImage(kindLed, 2, steady(led, [3]byte{255, 0, 0}, 80, 1)); err != nil || bytes.Equal(pad.flash[2], led) || !worn(pad.flash[2], led) {
+		t.Fatal("имитатор не портит флеш", err)
+	}
+	cfg, err := l.readImage(kindCfg, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.keep(2, cfg, led); err != nil || !bytes.Equal(pad.flash[2], led) || !bytes.Equal(pad.cfg[2], cfg) {
+		t.Fatal("подсветка во флеше не восстановлена", err)
+	}
+	if worn(led, led) || worn([]byte{2}, []byte{1}) || !worn([]byte{0x10}, []byte{0x32}) {
+		t.Fatal("worn")
 	}
 }

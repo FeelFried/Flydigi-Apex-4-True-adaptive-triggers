@@ -2,6 +2,9 @@
 // поэтому склеенные строки вида 'Профиль ' + n тоже переводятся.
 const Lang = (() => {
   const EN = {
+"На этой прошивке игра управляет подсветкой только по кабелю: через приёмник запись цвета рвёт связь. С прошивки 6.8.3.7 цвет меняется и через приёмник.": "On this firmware the game controls the lighting only by cable: through the receiver a colour write breaks the link. From firmware 6.8.3.7 it works through the receiver too.",
+"Через приёмник цвет меняется не чаще раза в две секунды: если чаще, геймпад на пару секунд перестаёт слушать вибрацию и курки. Мигалку и радугу лучше отдать геймпаду (кнопка «Настроить мигание» ниже).": "Through the receiver the colour changes at most once every two seconds: any faster and the gamepad stops listening to vibration and triggers for a couple of seconds. Leave flashing and rainbow to the gamepad (the flashing setup button below).",
+"Геймпад на кабеле: цвет меняется почти без задержки, потому что запись занимает десятки миллисекунд и связь не рвётся. Мигалку и радугу лучше отдать геймпаду (кнопка «Настроить мигание» ниже): сам плавно переключать цвета он не умеет.": "The controller is wired: the colour changes almost without delay, because a write takes tens of milliseconds and the link does not break. Police lights and rainbows are better handed to the controller (the “Set up blinking” button below): it cannot switch colours smoothly by itself.",
 " %, левый мотор ": " %, left motor ",
 " Вместе с геймпадом в Windows появляется его звуковая карта. Если звук игры вдруг пропал, проверьте, что основным устройством остались ваши колонки или наушники.": " The pad also adds its own sound card to Windows. If game audio suddenly disappears, check that your speakers or headphones are still the default device.",
 " Профиль всё равно открыт для правки.": " The profile is still open for editing.",
@@ -153,7 +156,6 @@ const Lang = (() => {
 "Задние кнопки на виртуальном геймпаде": "Back buttons on the virtual controller",
 "Заканчиваю калибровку…": "Finishing calibration…",
 "Заменить на ровный свет": "Replace with steady light",
-"Замирание тогда не попадёт на игру, но цвет будет ждать паузы сколько угодно": "Freezes then won't hit the game, but the colour may wait for a pause indefinitely",
 "Занято действий: ": "Actions used: ",
 "Записано и проверено": "Written and verified",
 "Записать в геймпад": "Write to controller",
@@ -237,8 +239,6 @@ const Lang = (() => {
 "Медленное мигание, 2 из 2": "Slow flashing, 2 of 2",
 "Мелкая дрожь": "Fine shake",
 "Менять профиль кнопками Select и A, B, X, Y": "Switch profiles with Select and A, B, X, Y",
-"Менять цвет не чаще, чем раз в … секунд": "Change colour at most once every … seconds",
-"Менять цвет, только когда я ничего не нажимаю": "Change colour only when I'm not pressing anything",
 "Меняю цвет ламп…": "Changing lamp colour…",
 "Мигание настроено: круг ": "Flashing set up: cycle ",
 "Мигание не подошло, оставляю как было": "Flashing didn't work out, leaving it as it was",
@@ -311,7 +311,6 @@ const Lang = (() => {
 "Осталось нажатий: ": "Presses left: ",
 "Осталось нажатий: 6": "Presses left: 6",
 "Остаётся кнопкой геймпада": "Stays a controller button",
-"От 0 до 300. После каждой смены геймпад занят секунд пять, поэтому при малых значениях он может замирать.": "From 0 to 300. After each change the controller is busy for about five seconds, so with small values it may freeze.",
 "Ответ на вибрацию": "Response to vibration",
 "Отдача": "Recoil",
 "Отказаться": "Discard",
@@ -329,7 +328,6 @@ const Lang = (() => {
 "Отпустить": "Release",
 "Отчётов в секунду: ": "Reports per second: ",
 "Пауза и воспроизведение": "Play/pause",
-"Пауза между сменами цвета": "Pause between colour changes",
 "Перевести в DInput": "Switch to DInput",
 "Перевести в DInput и оставить": "Switch to DInput and keep it",
 "Переводить геймпад в DInput самой и возвращать в Xbox": "Switch the controller to DInput and back to Xbox by itself",
@@ -587,9 +585,11 @@ const Lang = (() => {
 "список устройств недоступен, код ": "device list unavailable, code ",
 "список устройств постоянно меняется": "the device list keeps changing",
 "устройство не приняло команду вовремя": "the device didn't accept the command in time",
-"Внимание: смена цвета иногда ненадолго подвешивает геймпад — так устроена его прошивка, программа это обойти не может. Если мешает, увеличьте паузу ниже или выключите эту галочку.": "Warning: changing the colour sometimes freezes the controller for a moment — that's how its firmware works, and the program can't avoid it. If it bothers you, increase the pause below or turn this off.",
 "Язык интерфейса": "Interface language",
 "Драйвер": "Driver",
+"голубым": "cyan",
+"Цвет меняется прямой командой, без записи в память геймпада: подвисаний быть не должно. Мигалки и радугу геймпад показывает так, как их присылает игра.": "The colour changes by a direct command, without writing to the controller's memory: there should be no freezes. Police lights and rainbows are shown just as the game sends them.",
+"Подобрать способ заново": "Choose the method again",
 "По кабелю": "Wired",
 "Через приёмник": "Via receiver"
 };
