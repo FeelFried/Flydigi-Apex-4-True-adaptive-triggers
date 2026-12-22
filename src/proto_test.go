@@ -24,6 +24,7 @@ type fakePad struct {
 	spoil    bool
 	writes   int
 	saved    int
+	flash    [4][]byte // подсветка во флеше: пишется поверх без стирания, стирает её только запись настроек
 }
 
 func reply(idx, code byte, data []byte) []byte {
@@ -72,6 +73,10 @@ func (f *fakePad) send(x []byte) error {
 		}
 		f.buf, f.got = make([]byte, f.n*10), make([]bool, f.n)
 		f.say(reply(0, x[0], nil))
+	case x[0] == 0xe6: // начало, число кусков, пустой, слот
+		f.kind, f.n, f.slot = x[0], int(x[2]), int(x[4])
+		f.buf, f.got = append([]byte{}, f.led[f.slot]...), make([]bool, f.n)
+		f.say(reply(0xff, ackRAM, nil))
 	case x[0] == 0x22 || x[0] == 0x33:
 		i := int(x[12])
 		if i >= f.n || x[11] != 0xa0 {
@@ -84,6 +89,12 @@ func (f *fakePad) send(x []byte) error {
 			code = 0x33
 		}
 		f.say(reply(byte(i+1), code, nil))
+		if f.kind == 0xe6 { // применяет по последнему номеру, что бы ни пропустили; во флеш не пишет
+			if i == f.n-1 {
+				f.led[f.slot] = append([]byte{}, f.buf...)
+			}
+			return nil
+		}
 		for _, g := range f.got {
 			if !g {
 				return nil
@@ -95,8 +106,12 @@ func (f *fakePad) send(x []byte) error {
 		}
 		if f.kind == 0xea {
 			f.cfg[f.slot] = img
+			f.flash[f.slot] = bytes.Repeat([]byte{0xff}, 500)
 		} else {
 			f.led[f.slot] = img
+			for i := range img {
+				f.flash[f.slot][i] &= img[i]
+			}
 		}
 	case x[0] == 0x50 && x[1] == 3:
 		f.saved++
@@ -131,6 +146,7 @@ func newFake(lose float64) (*fakePad, *link) {
 		f.cfg[i], f.led[i] = make([]byte, 790), make([]byte, 500)
 		f.r.Read(f.cfg[i])
 		f.r.Read(f.led[i])
+		f.flash[i] = append([]byte{}, f.led[i]...)
 		f.cfg[i][0], f.cfg[i][1] = 0, 3
 	}
 	return f, &link{send: f.send, in: f.out}

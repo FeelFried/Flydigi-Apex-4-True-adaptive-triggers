@@ -85,7 +85,7 @@ func main() {
 			} else if op == "blink" {
 				res, err = b.tryLoop(min(max(x.Slot, 0), 100))
 			} else if op == "light" {
-				res, err = b.tryLight(min(max(x.Slot, 0), 3))
+				res, err = b.tryLight(min(max(x.Slot, 0), 5))
 			} else {
 				done, e := b.reach()
 				if e != nil {

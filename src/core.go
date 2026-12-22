@@ -31,12 +31,12 @@ type Config struct {
 	DSTouch   int       `json:"dsTouch"` // нажатие тачпада: 0 нет, 1–4 кнопки M1–M4, 5 вместо Select, больше 255 — кнопка из keyfind.go
 	Sense     int       `json:"sense"`   // чем будить датчики: 0 ничем, 1–3 способы из sensor.go
 	NoMouse   bool      `json:"noMouse"` // глушить мышь, которой геймпад двигает курсор от гироскопа
-	Light     int       `json:"glow"`    // подсветкой управляет игра: 0 нет, 1–3 способ из light.go
+	Light     int       `json:"glow"`    // подсветкой управляет игра: 0 нет, 1–3 способ из light.go, 4–5 без записи во флеш
 	LightMs   int       `json:"glowMs"`  // сколько геймпад молчит после смены цвета
 	LightMax  int       `json:"lightMax"`
 	Lang      string    `json:"lang"`      // язык окна: ru, en или пусто — как в Windows
-	LightIdle bool      `json:"lightIdle"` // менять, только когда игрок ничего не нажимает
-	LightGap  int       `json:"lightGap"`  // не чаще скольких секунд менять подсветку
+	LightIdle bool      `json:"lightIdle"` // устарело: подсветка теперь только по кабелю, где ждать простоя не нужно
+	LightGap  int       `json:"lightGap"`  // устарело: по кабелю пауза постоянная (wiredEvery), через приёмник подсветка выключена
 	Loop1     int       `json:"loop1"`     // сколько мс геймпад крутит круг из десяти цветов при «времени цикла» 1 и 3; 0 — не измерено
 	Loop3     int       `json:"loop3"`
 	DSSound   bool      `json:"dsSound"` // полный DualSense: вибрация из звука игры

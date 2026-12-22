@@ -24,7 +24,7 @@ const (
 	typeBack = "apex4-profile"
 )
 
-var startWait, saveWait = 5 * time.Second, 4 * time.Second
+var startWait, saveWait, keepWait = 5 * time.Second, 4 * time.Second, 500 * time.Millisecond
 
 var errSilent = errors.New("Геймпад не отвечает. Проверьте, что он включён, и закройте Space Station.")
 
@@ -90,6 +90,7 @@ type padInfo struct {
 	Fw      string `json:"fw"`
 	Battery int    `json:"battery"`
 	Wired   bool   `json:"wired"`
+	RAM     bool   `json:"ram"` // прошивка меняет цвет ламп без записи во флеш
 }
 
 func parseInfo(b []byte) (p padInfo, ok bool) {
@@ -97,7 +98,7 @@ func parseInfo(b []byte) (p padInfo, ok bool) {
 	if !ok {
 		return p, false
 	}
-	return padInfo{int(id), fmt.Sprintf("%d.%d.%d.%d", fw[0], fw[1], fw[2], fw[3]), min(max((int(b[11])-98)*100/16, 0), 100), b[13] == 1}, true
+	return padInfo{int(id), fmt.Sprintf("%d.%d.%d.%d", fw[0], fw[1], fw[2], fw[3]), min(max((int(b[11])-98)*100/16, 0), 100), b[13] == 1, int(b[10])<<8|int(b[9]) >= ramFw}, true
 }
 
 func isApex4(id int) bool {
@@ -122,8 +123,8 @@ func (l *link) activate(n int) error {
 	if n < 0 || n >= slots {
 		return errors.New("Нет такого профиля")
 	}
-	// Меняя профиль, геймпад может молчать секунд пять. Молчание — не отказ, и команду поверх него не повторяем.
-	end := time.Now().Add(10 * time.Second)
+	// Меняя профиль, геймпад может молчать секунд десять и больше. Молчание — не отказ, и команду поверх него не повторяем.
+	end := time.Now().Add(25 * time.Second)
 	for range 4 {
 		if err := l.send(signed(0x50, 5, byte(n))); err != nil {
 			return err
@@ -241,6 +242,18 @@ func (l *link) commit(id uint16) error {
 		return nil
 	}
 	return errors.New("Геймпад не подтвердил постоянное сохранение. Проверьте, остаётся ли профиль после выключения геймпада.")
+}
+
+// keep записывает профиль так, чтобы он пережил выключение. Настройки и подсветка лежат в одном секторе
+// флеша, и стирает его только запись настроек. Подсветка пишется поверх без стирания, и от старой и новой
+// остаётся побитовое «и»: после выключения лампы тускнеют или гаснут. А запись одних настроек стирает
+// подсветку. Поэтому пишем всегда вместе и в этом порядке, как Space Station.
+func (l *link) keep(slot int, cfg, led []byte) error {
+	if err := l.store(kindCfg, slot, cfg); err != nil {
+		return err
+	}
+	time.Sleep(keepWait) // геймпад стирает сектор после ответа на последний кусок
+	return l.store(kindLed, slot, led)
 }
 
 // store записывает образ и сверяет его с тем, что геймпад отдаёт обратно.

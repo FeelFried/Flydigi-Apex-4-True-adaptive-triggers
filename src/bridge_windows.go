@@ -63,6 +63,7 @@ type bridge struct {
 	paint   painter
 	colors  int           // сколько раз игра меняла цвет
 	ledWas  []byte        // подсветка из профиля, её и возвращаем
+	worn    bool          // подсветка профиля во флеше испорчена, нужна запись заново
 	hold    time.Duration // до этого времени подсветкой занята проба из окна
 	ticks   int
 	rewake  bool
@@ -74,6 +75,9 @@ type bridge struct {
 	slot    int           // активный профиль, −1 пока не знаем
 	lastIn  time.Duration // последний отчёт геймпада
 	touched time.Duration // когда игрок последний раз что-то нажимал
+	dcol    [3]byte       // что последним отправили прямой командой цвета
+	dmax    int
+	dat     time.Duration
 	stall   stalls
 	gap     time.Duration // самый долгий перерыв между отчётами
 	sense   sensors
@@ -959,8 +963,9 @@ func (b *bridge) useProfile(s Slot) {
 	b.prof, b.profAt, b.profBad, b.slot = p, s.Slot, b.profBad+1, s.Slot
 	if led, _ := hex.DecodeString(s.Led); len(led) == ledSize && b.way == 0 {
 		b.ledWas = led
-		if old := b.keptLed(s.Slot); ours(led) && old != nil {
-			b.ledWas, b.way = old, 3 // в геймпаде остался цвет игры с прошлого раза
+		if old := b.keptLed(s.Slot); old != nil && (ours(led) || worn(led, old)) {
+			b.worn = !ours(led)
+			b.ledWas, b.way = old, 3 // остался цвет игры с прошлого раза или то, во что он превратил подсветку
 		} else {
 			os.Remove(b.lfile)
 		}
@@ -1045,14 +1050,38 @@ func (b *bridge) glow() {
 		b.mu.Lock()
 		p, c := b.pad, b.e.cfg
 		ready := p != nil && !b.busy && !b.asking && now > b.hold && b.ledWas != nil
-		want := c.Light > 0 && b.vg != nil && b.vg.kind() > 0 && b.paint.have
-		b.paint.every = max(time.Duration(c.LightGap)*time.Second, 1)
+		// Со старой прошивкой игра через приёмник подсветкой не управляет: запись цвета во флеш рвёт
+		// радиосвязь, и управление пропадает на секунды. С 6.8.3.7 цвет меняется без флеша.
+		// Если геймпад перешёл на приёмник с цветом игры, drop ниже один раз вернёт профиль.
+		want := c.Light > 0 && (b.st.Info.Wired || b.st.Info.RAM) && b.vg != nil && b.vg.kind() > 0 && b.paint.have
+		b.paint.wired, b.paint.every = true, wiredEvery
+		if !b.st.Info.Wired {
+			b.paint.every = radioEvery
+		}
 		drop := ready && !b.paint.resting(now) && b.way > 0 && (!want || b.way != c.Light)
+		if !drop && ready && want && flashFree(c.Light) {
+			// Прямая команда дешёвая: шлём каждый новый цвет, мигалки и радуга идут как в игре.
+			col := b.paint.want
+			send := (b.way != c.Light || col != b.dcol || c.LightMax != b.dmax) && now-b.dat >= 40*time.Millisecond
+			if send {
+				if b.way != c.Light {
+					logf("подсветка: прямая команда, способ %d", c.Light)
+				}
+				b.way, b.dcol, b.dmax, b.dat = c.Light, col, c.LightMax, now
+			}
+			b.mu.Unlock()
+			if send {
+				b.direct(p, c.Light, col, c.LightMax)
+			}
+			continue
+		}
 		col, due := [3]byte{}, false
 		var loop *loopLook
 		if ready && want && !drop {
+			// Мигалку и радугу по-прежнему отдаём геймпаду анимацией: сам он плавно переключать
+			// цвета не умеет, и частые прямые записи дают рывки. Ждать простоя по кабелю не нужно.
 			b.paint.loops = c.Loop1 > 0
-			col, due = b.paint.due(now, c.LightMax, !c.LightIdle || now-b.touched > handsOff)
+			col, due = b.paint.due(now, c.LightMax, true)
 			loop = b.paint.loop
 		}
 		slot, was, first := b.slot, b.ledWas, due && b.way == 0
@@ -1081,12 +1110,25 @@ func (b *bridge) glow() {
 func (b *bridge) unlight(p *pad, last bool) {
 	b.mu.Lock()
 	way, slot, was := b.way, b.slot, b.ledWas
+	ram := b.st.Info.RAM && !b.worn // во флеше профиль цел, хватит вернуть цвет в память
+	b.worn = false
 	b.way, b.paint.lit = 0, false
 	b.mu.Unlock()
 	if way == 0 || slot < 0 || was == nil {
 		return
 	}
-	done := b.draw(p, way, slot, was)
+	done := false
+	if ram {
+		for try := 0; try < 3 && !done; try++ {
+			if done = b.draw(p, way, slot, was); !done {
+				b.io.Lock()
+				b.quiet(p).deaf(6 * time.Second)
+				b.io.Unlock()
+			}
+		}
+	} else {
+		done = b.heal(p, slot, was)
+	}
 	if done {
 		os.Remove(b.lfile)
 	}
@@ -1126,13 +1168,18 @@ func (b *bridge) draw(p *pad, way, slot int, image []byte) bool {
 	l := b.quiet(p)
 	b.mu.Lock()
 	b.gap = 0
+	ram := b.st.Info.RAM
 	b.mu.Unlock()
 	t0 := mono()
-	ok := l.put(lightFrames(way, slot, image), 5*time.Second)
+	frames := lightFrames(way, slot, image)
+	if ram {
+		frames = ramFrames(slot, image)
+	}
+	ok := l.put(frames, 5*time.Second)
 	b.mu.Lock()
 	b.paint.done(ok, mono())
 	b.stall.lit = mono()
-	logf("подсветка: цвет %x, принято %v за %d мс, отчёты замирали на %d мс", image[20:23], ok, (mono()-t0)/time.Millisecond, b.gap/time.Millisecond)
+	logf("подсветка: цвет %x, без флеша %v, принято %v за %d мс, отчёты замирали на %d мс", image[20:23], ram, ok, (mono()-t0)/time.Millisecond, b.gap/time.Millisecond)
 	woke := b.woke
 	b.mu.Unlock()
 	if ok && woke > 0 { // запись выключает датчики: включаем сразу, чтобы гироскоп не замирал
@@ -1151,6 +1198,49 @@ func (b *bridge) draw(p *pad, way, slot int, image []byte) bool {
 	}
 	b.mu.Unlock()
 	return ok
+}
+
+// direct шлёт цвет прямой командой: без записи во флеш и без ответа от геймпада.
+func (b *bridge) direct(p *pad, way int, c [3]byte, bright int) bool {
+	b.io.Lock()
+	err := b.quiet(p).send(directFrame(way, c, bright))
+	b.io.Unlock()
+	if err != nil {
+		logf("подсветка: прямая команда не ушла: %v", err)
+	}
+	return err == nil
+}
+
+// heal записывает профиль заново вместе с настройками: цвет игры ложился во флеш поверх подсветки
+// профиля и портил её, а стирает её только запись настроек.
+func (b *bridge) heal(p *pad, slot int, led []byte) bool {
+	b.io.Lock()
+	defer b.io.Unlock()
+	b.hush.Store(true)
+	defer b.hush.Store(false)
+	l := b.quiet(p)
+	l.deaf(6 * time.Second)
+	now, err := l.active()
+	var cfg []byte
+	if err == nil {
+		cfg, err = l.readImage(kindCfg, slot)
+	}
+	if err == nil && !version3(cfg) {
+		err = errors.New("настройки профиля не читаются")
+	}
+	if err == nil {
+		err = l.keep(slot, cfg, led)
+	}
+	if err == nil && now != slot && now < slots { // чтение и запись переключают профиль: возвращаем нужный
+		l.readImage(kindCfg, now)
+		l.readImage(kindLed, now)
+	}
+	b.mu.Lock()
+	b.paint.done(err == nil, mono())
+	b.stall.lit, b.rewake = mono(), true
+	b.mu.Unlock()
+	logf("подсветка: профиль %d записан заново, ошибка: %v", slot+1, err)
+	return err == nil
 }
 
 // Glimpse — что показала проба подсветки.
@@ -1214,13 +1304,14 @@ func (b *bridge) tryLight(way int) (g Glimpse, err error) {
 		return g, errors.New("Профиль геймпада ещё не прочитан. Подождите пару секунд и повторите.")
 	}
 	b.mu.Lock()
-	first := b.way == 0
+	prev := b.way
+	first := prev == 0
 	b.way, b.gap = way, 0
 	b.mu.Unlock()
 	if first {
 		b.keepLed(slot, was)
 	}
-	if way == 3 && !first {
+	if way == 3 && prev == 1 {
 		// Первый способ мог оставить геймпад ждать остальные куски: досылаем их, чтобы он закончил.
 		b.io.Lock()
 		l := b.quiet(p)
@@ -1233,8 +1324,17 @@ func (b *bridge) tryLight(way int) (g Glimpse, err error) {
 		b.hush.Store(false)
 		b.io.Unlock()
 	}
-	col := [...][3]byte{{}, {255, 0, 0}, {0, 255, 0}, {0, 0, 255}}[way]
-	ok := b.draw(p, way, slot, steady(was, col, 80, b.tick()))
+	col := [...][3]byte{{}, {255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {0, 255, 255}, {0, 255, 255}}[way]
+	var ok bool
+	if flashFree(way) {
+		b.mu.Lock()
+		b.gap = 0
+		b.dcol, b.dmax = col, 80
+		b.mu.Unlock()
+		ok = b.direct(p, way, col, 80)
+	} else {
+		ok = b.draw(p, way, slot, steady(was, col, 80, b.tick()))
+	}
 	b.io.Lock()
 	d := b.quiet(p).deaf(6 * time.Second)
 	b.io.Unlock()

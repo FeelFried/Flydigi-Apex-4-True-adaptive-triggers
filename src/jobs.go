@@ -73,15 +73,8 @@ func saveSlot(l *link, f files, w want, now time.Time) (Slot, error) {
 	if err := f.write("backups", fmt.Sprintf("%s профиль %d", now.Format("2006-01-02 15-04-05"), w.Slot+1), snapshot(w.Was, w.Name, now)); err != nil {
 		return Slot{}, fmt.Errorf("Не удалось сохранить копию, запись отменена: %w", err)
 	}
-	if w.Cfg != w.Was.Cfg {
-		if err := l.store(kindCfg, w.Slot, cfg); err != nil {
-			return Slot{}, err
-		}
-	}
-	if w.Led != w.Was.Led {
-		if err := l.store(kindLed, w.Slot, led); err != nil {
-			return Slot{}, err
-		}
+	if err := l.keep(w.Slot, cfg, led); err != nil {
+		return Slot{}, err
 	}
 	id := uint16(cfg[cfgID])<<8 | uint16(cfg[cfgID+1])
 	if w.Cfg == w.Was.Cfg {
